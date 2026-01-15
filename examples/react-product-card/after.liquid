@@ -1,0 +1,151 @@
+{%- comment -%}
+  Shopify Liquid Snippet: snippets/product-card.liquid
+  Converted from React ProductCard component
+
+  Usage:
+    {% render 'product-card', product: product, show_vendor: true %}
+
+  Parameters:
+    - product: Product object (required)
+    - show_vendor: Boolean, show vendor name (optional, default: false)
+    - image_size: String, image size (optional, default: '600x600')
+{%- endcomment -%}
+
+{%- liquid
+  assign show_vendor = show_vendor | default: false
+  assign image_size = image_size | default: '600x600'
+
+  # Calculate discount percentage
+  assign discount_percent = 0
+  if product.compare_at_price > product.price
+    assign discount = product.compare_at_price | minus: product.price
+    assign discount_percent = discount | times: 100.0 | divided_by: product.compare_at_price | round
+  endif
+-%}
+
+<article
+  class="product-card"
+  data-product-id="{{ product.id }}"
+  role="article"
+  aria-labelledby="product-title-{{ product.id }}"
+>
+  <a href="{{ product.url }}" class="product-card__link" aria-label="View {{ product.title }}">
+    <div class="product-card__image-wrapper">
+      {%- if product.featured_image -%}
+        <img
+          src="{{ product.featured_image | image_url: width: image_size }}"
+          alt="{{ product.featured_image.alt | default: product.title }}"
+          class="product-card__image"
+          loading="lazy"
+          width="600"
+          height="{{ 600 | divided_by: product.featured_image.aspect_ratio | round }}"
+        >
+      {%- else -%}
+        <div class="product-card__image product-card__image--placeholder" role="img" aria-label="No image available">
+          {% render 'icon-placeholder' %}
+        </div>
+      {%- endif -%}
+
+      {%- if discount_percent > 0 -%}
+        <span class="product-card__badge">-{{ discount_percent }}%</span>
+      {%- endif -%}
+    </div>
+
+    <div class="product-card__info">
+      {%- if show_vendor and product.vendor -%}
+        <p class="product-card__vendor">{{ product.vendor }}</p>
+      {%- endif -%}
+
+      <h3 class="product-card__title" id="product-title-{{ product.id }}">
+        {{ product.title }}
+      </h3>
+
+      <div class="product-card__price">
+        {%- if product.compare_at_price > product.price -%}
+          <span class="product-card__price--compare">
+            {{ product.compare_at_price | money }}
+          </span>
+        {%- endif -%}
+        <span class="product-card__price--current">
+          {{ product.price | money }}
+        </span>
+      </div>
+    </div>
+  </a>
+
+  <product-form class="product-card__form">
+    <form method="post" action="/cart/add">
+      <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
+
+      <button
+        type="submit"
+        name="add"
+        class="product-card__button {% unless product.available %}disabled{% endunless %}"
+        {% unless product.available %}disabled{% endunless %}
+        aria-label="Add {{ product.title }} to cart"
+      >
+        {%- if product.available -%}
+          Add to Cart
+        {%- else -%}
+          Sold Out
+        {%- endif -%}
+      </button>
+    </form>
+  </product-form>
+</article>
+
+<script>
+if (!customElements.get('product-form')) {
+  class ProductForm extends HTMLElement {
+    constructor() {
+      super();
+
+      this.form = this.querySelector('form');
+      this.form.addEventListener('submit', this.onSubmitHandler.bind(this));
+    }
+
+    onSubmitHandler(evt) {
+      evt.preventDefault();
+
+      const formData = new FormData(this.form);
+
+      fetch('/cart/add.js', {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => response.json())
+      .then(data => {
+        // Trigger cart update event
+        document.dispatchEvent(new CustomEvent('cart:updated', { detail: data }));
+
+        // Optional: Show success message
+        this.showSuccessMessage();
+      })
+      .catch(error => {
+        console.error('Error adding to cart:', error);
+        this.showErrorMessage();
+      });
+    }
+
+    showSuccessMessage() {
+      // Implement success feedback
+      const button = this.querySelector('button');
+      const originalText = button.textContent;
+      button.textContent = 'Added!';
+      button.disabled = true;
+
+      setTimeout(() => {
+        button.textContent = originalText;
+        button.disabled = false;
+      }, 2000);
+    }
+
+    showErrorMessage() {
+      // Implement error feedback
+      alert('Failed to add product to cart. Please try again.');
+    }
+  }
+
+  customElements.define('product-form', ProductForm);
+}
+</script>

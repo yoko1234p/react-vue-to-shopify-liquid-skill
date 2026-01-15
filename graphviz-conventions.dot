@@ -1,0 +1,40 @@
+// Graphviz 流程圖樣式規範
+// 用於 converting-react-vue-to-shopify-liquid skill
+
+digraph conventions {
+  // 圖形設定
+  rankdir=TB;           // 由上到下
+  splines=ortho;        // 直角連線
+  nodesep=0.5;          // 節點間距
+  ranksep=0.8;          // 層級間距
+
+  // 節點樣式
+  node [
+    fontname="Arial",
+    fontsize=12,
+    style=filled,
+    fillcolor=white,
+    color=black
+  ];
+
+  // 邊樣式
+  edge [
+    fontname="Arial",
+    fontsize=10,
+    color=black
+  ];
+
+  // 特殊節點類型
+  start [shape=doublecircle, label="開始"];           // 起點
+  stop_action [shape=box, style=filled, fillcolor=red, fontcolor=white, label="STOP: 必須執行"];  // 強制停止點
+  decision [shape=diamond, label="決策點？"];          // 決策
+  process [shape=box, label="處理步驟"];              // 一般處理
+  end [shape=doublecircle, label="結束"];             // 終點
+
+  // 連線範例
+  start -> stop_action;
+  stop_action -> decision;
+  decision -> process [label="是"];
+  decision -> end [label="否"];
+  process -> end;
+}

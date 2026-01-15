@@ -1,0 +1,289 @@
+{%- comment -%}
+  Shopify Liquid Section: sections/cart-page.liquid
+  Converted from Vue CartContainer component
+
+  This section replaces Vue's Vuex state management with:
+  - Shopify's built-in {{ cart }} object
+  - Ajax Cart API for updates
+  - Native form submission for checkout
+{%- endcomment -%}
+
+<div class="cart-container" data-cart-page>
+  <h2 class="cart__title">
+    Shopping Cart (<span data-cart-count>{{ cart.item_count }}</span>)
+  </h2>
+
+  {%- if cart.item_count == 0 -%}
+    <div class="cart__empty">
+      <p>Your cart is empty</p>
+      <a href="{{ routes.all_products_collection_url }}" class="button">
+        Continue Shopping
+      </a>
+    </div>
+  {%- else -%}
+    <div class="cart__content">
+      <div class="cart__items" data-cart-items>
+        {%- for item in cart.items -%}
+          <div class="cart-item" data-cart-item="{{ item.key }}">
+            <img
+              src="{{ item.image | image_url: width: 200 }}"
+              alt="{{ item.image.alt | default: item.title }}"
+              class="cart-item__image"
+              width="100"
+              height="100"
+              loading="lazy"
+            >
+
+            <div class="cart-item__details">
+              <h3 class="cart-item__title">
+                <a href="{{ item.url }}">{{ item.product.title }}</a>
+              </h3>
+              {%- unless item.product.has_only_default_variant -%}
+                <p class="cart-item__variant">{{ item.variant.title }}</p>
+              {%- endunless -%}
+              <p class="cart-item__price">{{ item.price | money }}</p>
+            </div>
+
+            <div class="cart-item__quantity">
+              <label for="qty-{{ item.key }}" class="sr-only">
+                Quantity for {{ item.title }}
+              </label>
+              <input
+                id="qty-{{ item.key }}"
+                type="number"
+                name="updates[]"
+                value="{{ item.quantity }}"
+                min="0"
+                max="{{ item.variant.inventory_quantity }}"
+                data-cart-quantity-input="{{ item.key }}"
+                data-line="{{ forloop.index }}"
+                aria-label="Quantity for {{ item.title }}"
+              >
+            </div>
+
+            <div class="cart-item__total" data-cart-item-total="{{ item.key }}">
+              {{ item.line_price | money }}
+            </div>
+
+            <button
+              class="cart-item__remove"
+              data-cart-remove="{{ item.key }}"
+              data-line="{{ forloop.index }}"
+              aria-label="Remove {{ item.title }} from cart"
+            >
+              ×
+            </button>
+          </div>
+        {%- endfor -%}
+      </div>
+
+      <div class="cart__summary">
+        <div class="cart__subtotal">
+          <span>Subtotal:</span>
+          <span data-cart-subtotal>{{ cart.total_price | money }}</span>
+        </div>
+
+        {%- if cart.total_price < 5000 -%}
+          <div class="cart__shipping">
+            <span>Shipping:</span>
+            <span>Calculated at checkout</span>
+          </div>
+        {%- else -%}
+          <div class="cart__shipping cart__shipping--free">
+            <span>Shipping:</span>
+            <span>FREE</span>
+          </div>
+        {%- endif -%}
+
+        <div class="cart__total">
+          <span>Total:</span>
+          <span data-cart-total>{{ cart.total_price | money }}</span>
+        </div>
+
+        <form action="/cart" method="post" novalidate>
+          <button
+            type="submit"
+            name="checkout"
+            class="cart__checkout-button"
+            {% if cart.item_count == 0 %}disabled{% endif %}
+          >
+            Proceed to Checkout
+          </button>
+        </form>
+
+        {%- if section.settings.show_note -%}
+          <div class="cart__note">
+            <label for="cart-note">Order notes:</label>
+            <textarea
+              id="cart-note"
+              name="note"
+              data-cart-note
+            >{{ cart.note }}</textarea>
+          </div>
+        {%- endif -%}
+      </div>
+    </div>
+  {%- endif -%}
+</div>
+
+<script>
+class CartPage extends HTMLElement {
+  constructor() {
+    super();
+
+    this.quantityInputs = this.querySelectorAll('[data-cart-quantity-input]');
+    this.removeButtons = this.querySelectorAll('[data-cart-remove]');
+    this.noteField = this.querySelector('[data-cart-note]');
+
+    this.initQuantityListeners();
+    this.initRemoveListeners();
+    this.initNoteListener();
+  }
+
+  initQuantityListeners() {
+    this.quantityInputs.forEach(input => {
+      input.addEventListener('change', this.handleQuantityChange.bind(this));
+    });
+  }
+
+  initRemoveListeners() {
+    this.removeButtons.forEach(button => {
+      button.addEventListener('click', this.handleRemove.bind(this));
+    });
+  }
+
+  initNoteListener() {
+    if (this.noteField) {
+      this.noteField.addEventListener('change', this.handleNoteChange.bind(this));
+    }
+  }
+
+  async handleQuantityChange(event) {
+    const input = event.target;
+    const line = input.dataset.line;
+    const quantity = parseInt(input.value, 10);
+
+    if (isNaN(quantity) || quantity < 0) return;
+
+    try {
+      const response = await fetch('/cart/change.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ line, quantity })
+      });
+
+      const cart = await response.json();
+      this.updateCartUI(cart);
+    } catch (error) {
+      console.error('Error updating quantity:', error);
+      this.showError('Failed to update quantity');
+    }
+  }
+
+  async handleRemove(event) {
+    const button = event.target;
+    const line = button.dataset.line;
+
+    if (!confirm('Remove this item from your cart?')) return;
+
+    try {
+      const response = await fetch('/cart/change.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ line, quantity: 0 })
+      });
+
+      const cart = await response.json();
+      this.updateCartUI(cart);
+    } catch (error) {
+      console.error('Error removing item:', error);
+      this.showError('Failed to remove item');
+    }
+  }
+
+  async handleNoteChange(event) {
+    const note = event.target.value;
+
+    try {
+      await fetch('/cart/update.js', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note })
+      });
+    } catch (error) {
+      console.error('Error updating note:', error);
+    }
+  }
+
+  updateCartUI(cart) {
+    // Update cart count
+    const countElement = document.querySelector('[data-cart-count]');
+    if (countElement) {
+      countElement.textContent = cart.item_count;
+    }
+
+    // Update totals
+    const subtotalElement = this.querySelector('[data-cart-subtotal]');
+    const totalElement = this.querySelector('[data-cart-total]');
+
+    if (subtotalElement) {
+      subtotalElement.textContent = this.formatMoney(cart.total_price);
+    }
+    if (totalElement) {
+      totalElement.textContent = this.formatMoney(cart.total_price);
+    }
+
+    // If cart is empty, reload page to show empty state
+    if (cart.item_count === 0) {
+      location.reload();
+    }
+
+    // Trigger custom event for other components
+    document.dispatchEvent(new CustomEvent('cart:updated', { detail: cart }));
+  }
+
+  formatMoney(cents) {
+    return (cents / 100).toFixed(2);
+  }
+
+  showError(message) {
+    // Simple error notification
+    alert(message);
+  }
+}
+
+if (!customElements.get('cart-page')) {
+  customElements.define('cart-page', CartPage);
+}
+
+// Initialize cart page
+document.addEventListener('DOMContentLoaded', () => {
+  const cartPage = document.querySelector('[data-cart-page]');
+  if (cartPage && !cartPage.matches('cart-page')) {
+    const wrapper = document.createElement('cart-page');
+    cartPage.parentNode.insertBefore(wrapper, cartPage);
+    wrapper.appendChild(cartPage);
+  }
+});
+</script>
+
+{% schema %}
+{
+  "name": "Cart Page",
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "show_note",
+      "label": "Show order notes field",
+      "default": true
+    },
+    {
+      "type": "number",
+      "id": "free_shipping_threshold",
+      "label": "Free shipping threshold (in cents)",
+      "default": 5000,
+      "info": "Cart total required for free shipping. Enter 0 to disable."
+    }
+  ]
+}
+{% endschema %}
